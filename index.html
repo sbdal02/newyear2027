@@ -15,12 +15,38 @@
   .bottom{bottom:max(30px,env(safe-area-inset-bottom))}
   #count{font-size:clamp(15px,4vw,20px);letter-spacing:.12em;color:#ffd9a0;text-shadow:0 0 16px rgba(255,170,80,.5)}
   .hint{margin-top:10px;font-size:12px;letter-spacing:.25em;color:rgba(255,255,255,.45)}
+  #capsuleBtn{pointer-events:auto;margin-top:16px;padding:10px 22px;border:1px solid rgba(255,209,102,.65);border-radius:999px;background:rgba(255,209,102,.12);color:#ffe9b8;font-size:14px;letter-spacing:.18em;cursor:pointer}
+  #panel{position:fixed;inset:0;z-index:5;display:none;align-items:center;justify-content:center;padding:20px;background:rgba(4,6,18,.72);backdrop-filter:blur(6px)}
+  #panel.open{display:flex}
+  .card{width:min(520px,100%);max-height:88vh;overflow:auto;border:1px solid rgba(255,255,255,.18);border-radius:22px;background:rgba(16,20,45,.96);padding:24px;text-align:left;box-shadow:0 24px 70px rgba(0,0,0,.45)}
+  .card h2{font-size:21px;letter-spacing:.12em;margin-bottom:10px}
+  .card p{font-size:14px;line-height:1.75;color:rgba(255,255,255,.78)}
+  .card textarea{width:100%;min-height:180px;margin:16px 0 8px;padding:14px;border:1px solid rgba(255,255,255,.2);border-radius:14px;background:rgba(255,255,255,.07);color:#fff;font:inherit;line-height:1.7;resize:vertical;outline:none}
+  .card textarea:focus{border-color:rgba(255,209,102,.8)}
+  .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
+  .row button{flex:1;min-width:130px;padding:12px 14px;border-radius:999px;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.08);color:#fff;font-size:14px;cursor:pointer}
+  .row button.primary{border-color:rgba(255,209,102,.8);background:rgba(255,209,102,.18);color:#ffe9b8}
+  #letter{white-space:pre-wrap;margin-top:16px;padding:16px;border-radius:14px;background:rgba(255,255,255,.07);line-height:1.85;color:#fff}
+  .small{font-size:12px!important;color:rgba(255,255,255,.55)!important}
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
 <div class="ui top"><h1>新年快乐</h1><p>HAPPY NEW YEAR</p></div>
-<div class="ui bottom"><div id="count"></div><div class="hint">点一下屏幕 · 有惊喜</div></div>
+<div class="ui bottom"><div id="count"></div><div class="hint">点一下屏幕 · 有惊喜</div><button id="capsuleBtn" type="button">✉️ 时光胶囊</button></div>
+<div id="panel" role="dialog" aria-modal="true">
+  <div class="card">
+    <h2 id="panelTitle">写给 2027 年底的自己</h2>
+    <p id="panelText">在跨年零点前写下这封信。零点一到，它会自动封存；到 2027 年 12 月 31 日才能打开。封存后不能查看，也不能修改。</p>
+    <textarea id="letterInput" maxlength="3000" placeholder="亲爱的未来的我……&#10;&#10;这一年，我希望自己……"></textarea>
+    <div id="letter" hidden></div>
+    <p class="small" id="capsuleNote">信只保存在当前手机浏览器的本地存储里，不会上传。清理浏览器数据、换手机或换浏览器，信可能会不见。</p>
+    <div class="row">
+      <button id="saveBtn" class="primary" type="button">保存草稿</button>
+      <button id="closeBtn" type="button">先关上</button>
+    </div>
+  </div>
+</div>
 <script>
 const cv=document.getElementById('c'),ctx=cv.getContext('2d');
 let W,H,DPR,particles=[],mode='2027',rockets=[],sparks=[];
@@ -123,15 +149,96 @@ cv.addEventListener('pointerdown',e=>{
   mode=mode==='2027'?'heart':'2027';
   buildTargets();
 });
-function tick(){
-  const target=new Date('2027-01-01T00:00:00+08:00'),now=new Date();
-  const el=document.getElementById('count');
-  let d=target-now;
-  if(d<=0){el.textContent='🎆 2027 已经来了，新年快乐！';return;}
-  const days=Math.floor(d/864e5),h=Math.floor(d/36e5)%24,
-        m=Math.floor(d/6e4)%60,s=Math.floor(d/1e3)%60;
-  el.textContent='距离 2027 年还有 '+days+' 天 '+h+' 时 '+m+' 分 '+s+' 秒';
+const SEAL_AT=new Date('2027-01-01T00:00:00+08:00');
+const OPEN_AT=new Date('2027-12-31T00:00:00+08:00');
+const CAPSULE_KEY='newyear2027-time-capsule-v1';
+let celebrated=false;
+function loadCapsule(){
+  try{return JSON.parse(localStorage.getItem(CAPSULE_KEY)||'null');}catch(e){return null;}
 }
+function saveCapsule(data){
+  localStorage.setItem(CAPSULE_KEY,JSON.stringify(data));
+}
+function maybeSeal(){
+  const data=loadCapsule();
+  if(data&&data.text&&!data.sealedAt&&Date.now()>=SEAL_AT.getTime()){
+    data.sealedAt=SEAL_AT.toISOString();
+    saveCapsule(data);
+    return true;
+  }
+  return false;
+}
+function fmtLeft(ms){
+  const days=Math.floor(ms/864e5),h=Math.floor(ms/36e5)%24,
+        m=Math.floor(ms/6e4)%60,s=Math.floor(ms/1e3)%60;
+  return days+' 天 '+h+' 时 '+m+' 分 '+s+' 秒';
+}
+function celebrate(){
+  if(celebrated)return;
+  celebrated=true;
+  mode='heart';buildTargets();
+  for(let i=0;i<14;i++)setTimeout(()=>burst(W*(0.12+Math.random()*0.76),H*(0.16+Math.random()*0.38)),i*220);
+}
+function tick(){
+  const now=new Date(),el=document.getElementById('count');
+  const justSealed=maybeSeal();
+  let d=SEAL_AT-now;
+  if(d>0){
+    el.textContent='距离 2027 年还有 '+fmtLeft(d);
+    return;
+  }
+  celebrate();
+  const data=loadCapsule();
+  if(data&&data.sealedAt&&now<OPEN_AT){
+    el.textContent='🎆 2027 已经来了 · 时光胶囊已封存，距离打开还有 '+fmtLeft(OPEN_AT-now);
+  }else if(data&&data.sealedAt){
+    el.textContent='🎆 时光胶囊已经可以打开了';
+  }else{
+    el.textContent='🎆 2027 已经来了，新年快乐！';
+  }
+  if(justSealed)renderPanel();
+}
+const panel=document.getElementById('panel');
+const letterInput=document.getElementById('letterInput');
+const letterBox=document.getElementById('letter');
+const saveBtn=document.getElementById('saveBtn');
+function renderPanel(){
+  maybeSeal();
+  const data=loadCapsule(),now=Date.now();
+  const title=document.getElementById('panelTitle');
+  const text=document.getElementById('panelText');
+  letterBox.hidden=true;letterInput.hidden=false;saveBtn.hidden=false;
+  if(data&&data.sealedAt&&now<OPEN_AT.getTime()){
+    title.textContent='🔒 时光胶囊已封存';
+    text.textContent='这封信已经在 2027 年零点封好。距离 2027 年 12 月 31 日打开，还有 '+fmtLeft(OPEN_AT-now)+'。在那之前，内容不会显示。';
+    letterInput.hidden=true;saveBtn.hidden=true;
+  }else if(data&&data.sealedAt){
+    title.textContent='✉️ 给 2027 年底的自己';
+    text.textContent='一年过去了，这是你在 2026 年跨年夜写下的信。';
+    letterInput.hidden=true;saveBtn.hidden=true;
+    letterBox.textContent=data.text;letterBox.hidden=false;
+  }else if(now>=SEAL_AT.getTime()){
+    title.textContent='时光胶囊已经错过封存时间';
+    text.textContent='零点已经过去，这一版胶囊不能再补写了。';
+    letterInput.hidden=true;saveBtn.hidden=true;
+  }else{
+    title.textContent='写给 2027 年底的自己';
+    text.textContent='在跨年零点前写下这封信，并保存草稿。零点一到，它会自动封存；到 2027 年 12 月 31 日才能打开。封存后不能查看，也不能修改。';
+    if(document.activeElement!==letterInput)letterInput.value=data&&data.text?data.text:'';
+    saveBtn.textContent=data&&data.text?'已保存，可继续修改':'保存草稿';
+  }
+}
+document.getElementById('capsuleBtn').addEventListener('click',e=>{
+  e.stopPropagation();renderPanel();panel.classList.add('open');
+});
+document.getElementById('closeBtn').addEventListener('click',()=>panel.classList.remove('open'));
+panel.addEventListener('pointerdown',e=>{if(e.target===panel)panel.classList.remove('open');});
+saveBtn.addEventListener('click',()=>{
+  const text=letterInput.value.trim();
+  if(!text){saveBtn.textContent='先写一点再保存';return;}
+  saveCapsule({text,savedAt:new Date().toISOString(),sealedAt:null});
+  saveBtn.textContent='保存好了，零点自动封存';
+});
 setInterval(tick,1000);tick();
 addEventListener('resize',resize);
 resize();requestAnimationFrame(frame);
